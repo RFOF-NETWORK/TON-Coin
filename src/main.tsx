@@ -9,7 +9,7 @@ globalThis.Buffer = Buffer;
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <TonConnectUIProvider manifestUrl={`${window.location.origin}/tonconnect-manifest.json`} analytics={{ mode: 'off' }}>
+    <TonConnectUIProvider manifestUrl={`${window.location.origin}${import.meta.env.BASE_URL}tonconnect-manifest.json`} analytics={{ mode: 'off' }}>
       <App />
     </TonConnectUIProvider>
   </React.StrictMode>,
