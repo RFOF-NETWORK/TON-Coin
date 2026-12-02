@@ -1,8 +1,12 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { TonConnectButton, useTonAddress, useTonConnectUI, useTonWallet } from '@tonconnect/ui-react';
 import { prepareTransfer, type Network } from './transfer';
+import { CellCalculator } from './CellCalculator';
+import { Launchpad } from './Launchpad';
+import { MarketCharts } from './MarketCharts';
 
 const Swap = lazy(() => import('./Swap').then(({ Swap }) => ({ default: Swap })));
+const LocalAI = lazy(() => import('./LocalAI').then(({ LocalAI }) => ({ default: LocalAI })));
 
 const DEVELOPER_ADDRESS = 'UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6';
 
@@ -15,10 +19,26 @@ export function App() {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [walletStatus, setWalletStatus] = useState('');
+
+  async function disconnect() {
+    if (!wallet || busy || disconnecting) return;
+    setDisconnecting(true);
+    setWalletStatus('');
+    try {
+      await tonConnectUI.disconnect();
+      setWalletStatus('Wallet disconnected.');
+    } catch (error) {
+      setWalletStatus(error instanceof Error ? error.message : 'Could not disconnect the wallet.');
+    } finally {
+      setDisconnecting(false);
+    }
+  }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || disconnecting) return;
     setStatus('');
     try {
       if (!wallet) throw new Error('Connect a wallet first');
@@ -50,8 +70,29 @@ export function App() {
       <section>
         <h2>Wallet</h2>
         <p>{address ? `Connected: ${address}` : 'Connect a TON wallet to prepare a transfer.'}</p>
+        <button type="button" onClick={disconnect} disabled={!wallet || busy || disconnecting}>
+          {disconnecting ? 'Disconnecting…' : 'Disconnect wallet'}
+        </button>
+        <p role="status" aria-live="polite">{walletStatus}</p>
         <p>Developer reference address: <span className="address">{DEVELOPER_ADDRESS}</span></p>
         <p className="notice">The developer address is informational; no ownership or authorization is implied.</p>
+      </section>
+      <section>
+        <h2>Settings and security</h2>
+        <p>Use Connect Wallet to connect your own wallet in this browser. Disconnect wallet ends this app's connection; other visitors connect their own wallets.</p>
+        <p>The developer reference address is public and does not prove ownership or grant access. This app does not verify an owner or restrict access to an owner wallet.</p>
+        <p>Transactions require confirmation in your wallet. Check the recipient, amount and network before approving. Never share your recovery phrase or private keys.</p>
+        <p className="notice">This project is not audited or production-ready. Disconnecting does not cancel transactions already approved or submitted.</p>
+      </section>
+      <section>
+        <h2>Three-layer ecosystem</h2>
+        <p>The intended roles are shown below; the links open the existing applications, not a shared cloud session.</p>
+        <ol>
+          <li><a href="https://rfof-network.github.io/rfof-network.github.ton/" target="_blank" rel="noopener noreferrer">InterBOxSpiderWeb / Cell AI Spider-Cloud</a> — root and control layer, represented by rfof-network.github.ton.</li>
+          <li><a href="https://rfof-network.github.io/TGRAM/app/index.html" target="_blank" rel="noopener noreferrer">TGRAM Bridge</a> — intended bridge between applications and services. In TGRAM, select Launchpad → TON-Coin dApp to open this page.</li>
+          <li><strong>TON-Coin Blockchain Cloud</strong> — this app's wallet interface and TON contracts.</li>
+        </ol>
+        <p className="notice">These roles describe the intended architecture, not verified security boundaries or deployed shared infrastructure. Wallet, GitHub and chat sessions are not shared automatically. Repository access and pull requests are not available through the local AI.</p>
       </section>
       <section>
         <h2>Send TON</h2>
@@ -69,14 +110,18 @@ export function App() {
           <label>Amount in TON
             <input value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={busy} inputMode="decimal" placeholder="0.1" />
           </label>
-          <button type="submit" disabled={!wallet || busy}>{busy ? 'Waiting for wallet…' : 'Review in wallet'}</button>
+          <button type="submit" disabled={!wallet || busy || disconnecting}>{busy ? 'Waiting for wallet…' : 'Review in wallet'}</button>
         </form>
         <p role="status" aria-live="polite">{status}</p>
       </section>
       {import.meta.env.VITE_ENABLE_EXPERIMENTAL_SWAPS === 'true' && <Suspense fallback={<section><p>Loading swap interface...</p></section>}><Swap /></Suspense>}
+      <Launchpad key={`${wallet?.account.address ?? 'disconnected'}:${wallet?.account.chain ?? ''}`} />
+      <MarketCharts />
+      <CellCalculator />
+      <Suspense fallback={<section><p>Loading AI interface...</p></section>}><LocalAI key={wallet?.account.address ?? 'disconnected'} walletAddress={address} /></Suspense>
       <section>
         <h2>Project status</h2>
-        <p>The Jetton contracts are an unaudited starter and are not integrated into this app. Staking, mining, and autonomous agent transactions are not implemented.</p>
+        <p>The Jetton contracts are an unaudited starter. Launchpad deployment and minting are testnet-only. Staking, mining, and autonomous agent transactions are not implemented.</p>
       </section>
       <section>
         <h2>TON-Connect &amp; Acton resources</h2>

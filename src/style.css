@@ -10,7 +10,7 @@ p { line-height: 1.5; overflow-wrap: anywhere; }
 .notice { color: #526476; font-size: .9rem; }
 form, label { display: grid; gap: .5rem; }
 form { gap: 1rem; }
-input, select, button { font: inherit; padding: .7rem; border: 1px solid #aebdca; border-radius: 6px; }
+input, select, textarea, button { font: inherit; padding: .7rem; border: 1px solid #aebdca; border-radius: 6px; }
 button { background: #087ac4; color: white; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .address { font-family: monospace; }

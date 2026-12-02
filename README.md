@@ -1,7 +1,7 @@
 # TON-Coin
 
 An early-stage, non-custodial TON dApp foundation. The connected wallet is used
-only when the user explicitly requests and approves a TON transfer. The app does
+only when the user explicitly requests and approves a transaction. The app does
 not hold private keys or provide background signing.
 
 **Not production-ready:** the Jetton contracts are an unaudited Acton starter.
@@ -27,12 +27,187 @@ npm test
 GitHub Pages builds and deploys this app from the `main` branch to
 `https://rfof-network.github.io/TON-Coin/`.
 
+The [TGRAM Mini App](https://rfof-network.github.io/TGRAM/app/index.html)
+embeds TON-Coin under **Launchpad → TON-Coin dApp**. This is navigation and
+embedding only: wallet, GitHub and AI chat sessions are not shared, and the
+local assistant cannot read or modify repositories.
+
+## Intended ecosystem architecture
+
+```text
+InterBOxSpiderWeb / Cell AI Spider-Cloud
+  rfof-network.github.ton — intended root and control layer
+                         |
+TGRAM — intended bridge layer for applications and services
+                         |
+TON-Coin — blockchain-cloud product layer: wallet UI and TON contracts
+```
+
+These are intended roles, not proof of a deployed shared cloud or enforced
+security boundaries. The projects retain their existing implementations and
+operate independently. In particular, this repository does not implement a
+shared identity service, cross-app session transfer, a storage bridge, or
+owner authentication. A connected wallet address alone does not grant admin
+rights. The TON contracts are unaudited.
+
+The **TON Cell calculator** encodes text locally with TON snake serialization
+and displays UTF-8 bytes, payload bits, cell count and BOC size. An optional
+user-supplied nanoTON-per-cell rate produces an illustrative total only. It
+does not calculate actual network fees, charge a user, store data on-chain or
+implement the TGRAM credit system. Never enter private keys or recovery phrases.
+The calculator also reproduces the separate TGRAM MTS message-fee model:
+32-bit prefix, UTF-8 payload, modeled 127-byte cells, historical basechain
+parameter-25 rates from 28 November 2026 and illustrative wallet gas. These
+are not live config values and do not verify a contract, charge anyone, or
+estimate the complete transaction or storage fees. See
+[TGRAM's documented formula](https://github.com/RFOF-NETWORK/TGRAM/blob/main/docs/GESAMTPLAN.md#gebührenformel-ton-config-parameter-25-basechain).
+This reproduces TGRAM's MTS UI model, not its separate
+[`api/_cells.js`](https://github.com/RFOF-NETWORK/TGRAM/blob/8e366d47196363bff9a682d4076329258a237443/api/_cells.js),
+which uses different fixed rates and measures a different payload. The two
+estimates are not interchangeable. Tests compare the modeled bits and cell
+counts with an actual serialized TON comment body, not with a deployed contract.
+An optional NEC storage-price reference follows the
+[NEC byte-value example](https://github.com/RFOF-NETWORK/NEC/blob/bcc121f2665bec2b7eb93b9e870abc00c4b89a88/README.md):
+bytes per euro = 10¹² / euros per TB. The price and its time period are
+chosen by the user; the calculator uses exact fractions in euro cents, not a
+live price. It estimates proportional storage cost, not income, recycling proof,
+NEC minting, TON conversion or an actual payment. The NEC example uses a
+placeholder data provider, not a working price feed.
+The local AI chat connects to the same calculator: each draft and chat message
+has an optional local payload and MTS preview. These measurements are not model
+token counts, are not sent to TGRAM, and do not write messages to TON Cells.
+The chat can also be explicitly switched to TGRAM Copilot mode. In that mode
+the current prompt or supported slash command is sent over HTTPS to TGRAM's
+existing `/api/copilot` endpoint; the local model is not used. TGRAM validates
+Telegram Mini App `initData` for personal commands. If TON-Coin cannot access
+that signed data, personal and admin commands remain unavailable. `/help` shows
+the endpoint's known command set; TGRAM-specific `/repo` support stays in the
+TGRAM app. AI replies through this endpoint may use TGRAM credits. The endpoint
+can return the subject account's latest on-chain transaction links, but does
+not prove that a particular chat reply caused or was paid by that transaction.
+Links are restricted to HTTPS Telegram or TON explorer hosts. Explicitly
+confirm `/loeschen ja` before deleting TGRAM user data. The Telegram bot's
+separate bot-wallet transaction path is not invoked by this web API.
+TGRAM's separate Telegram bot has code for a bot-wallet-funded self-transfer
+on eligible AI replies, subject to configuration, balance, rate limits and
+transaction confirmation. Its Guardian endpoint is a read-only health check.
+Neither exposes a verified interface here to pay for or bind TON-Coin's local
+AI messages to a transaction. The bot link opens a separate Telegram conversation;
+it does not transfer chat content or establish a payment.
+
+## Burn, mint and value backing
+
+The connected TON Jetton starter supports admin minting and standard
+wallet-initiated burns, but defines no Cell-to-token exchange ratio. The
+[NEC application](https://github.com/RFOF-NETWORK/PRAI-MTK-NEC/blob/91a00046186d142ac39471ab26ad499df6ae623d/app/src/main/java/com/example/ui/screens/EcosystemMatrixSection.kt)
+describes each mint as a deduction against real fiduciary backing; this is a
+stated policy, not proof of collateral or a deployed TON-Coin oracle/contract.
+The [AI-chain example](https://github.com/RFOF-NETWORK/ai-chain/blob/3d86482e405eb66222345e6f0bf6a4d373b364d/ai_token.py)
+burns an explicitly supplied AI amount and shows a sample reward of
+`0.01 AI` per compute unit, but it does not define a matching burn-per-unit
+rate. The NEC 4:2 allocation and CTC 90:10 distribution are different rules,
+not burn-to-mint ratios. TON-Coin does not combine these into a conversion,
+mint tokens from byte counts, claim collateral, or run autonomous supply
+changes. A production issuance rule needs a specified token, measured input,
+verified backing source, limits, and an audited on-chain implementation.
+
+## Testnet Jetton launchpad
+
+The launchpad prepares metadata and calculates supply locally. With a connected
+testnet wallet and a user-supplied, browser-accessible self-hosted **testnet TON
+JSON-RPC v2** endpoint it can prepare an unaudited starter-minter deployment.
+Metadata is encoded on-chain, with the connected wallet as admin and zero initial
+supply. The UI displays the derived address and requests wallet approval; a
+separate action checks the reported contract code and admin and requests a
+second approval to mint the planned amount to the specified recipient. Each
+user controls their own wallet and minter. The admin can mint again, change
+metadata, and upgrade code; this is not a fixed-supply contract.
+
+Jettons are contract-based tokens that run on TON, distinct from its native
+currency, Gram/Toncoin. Their on-chain transactions consume native currency in
+network fees. Building useful applications, voluntarily providing liquidity
+for an actual Jetton/TON market, and staking are possible ways to participate in
+the ecosystem, but liquidity provision and staking carry risks and do not
+guarantee returns, demand, or price appreciation. This launchpad does not
+automatically provide liquidity, stake, or spend funds on a user's behalf.
+
+The endpoint must support CORS and HTTPS, or HTTP on localhost. A localhost
+endpoint refers to the browser's own device, including when using a phone.
+It is the operator's responsibility to configure a testnet endpoint; responses
+are trusted and are not independently verified. Deploy attaches 0.05 TON and
+mint attaches 0.095 TON; additional wallet/network fees apply. Amounts are not
+a fee estimate and transactions may fail. Wallet submission or an active
+contract alone does not prove a specific mint succeeded: inspect the full
+testnet trace and recipient balance. These flows are emulated but have not been
+validated end-to-end against a live testnet wallet and node. There is no mainnet
+launch, pool creation, or token registration.
+
+For an independently operated RPC, [TON HTTP API](https://github.com/toncenter/ton-http-api)
+can use a self-operated lite server. Follow its deployment instructions, pin
+the version and use a **testnet** lite-server configuration rather than its
+default mainnet configuration. Configure CORS and network access appropriately;
+do not expose an unauthenticated service publicly. The indexer API v3 and TON
+JSON-RPC v2 are different APIs and are not interchangeable.
+
+Metadata JSON remains downloadable. A versioned TON-Coin draft can also be
+copied and pasted manually for local exchange. The import also accepts metadata
+JSON exported by TGRAM TLPFG and its `total_supply`; TGRAM-specific game URL
+and mini-app fields are not imported. TGRAM cannot automatically import the
+TON-Coin draft format. This is not synchronization: TGRAM's current iframe does
+not expose a verified exchange protocol and may block file downloads due to its sandbox.
+Never put private keys or recovery phrases in a draft.
+
+The TON and GRAM sections show unavailable market data; TON/GRAM and GRAM/TON
+show the 1:1 relationship between names, not market prices or trading pools.
+TON and Gram refer to the same native currency. No market-data adapter is implemented yet. A real chart
+requires a verified Jetton master, pair, pool and DEX plus a synchronized,
+self-hosted TON node and indexer. A generic indexed swap action's account list
+does not by itself prove which pool produced its amounts, particularly for
+multi-hop routes; do not treat it as a verified pool-specific price. The
+standalone `src/candles.ts` aggregation module accepts already verified
+single-pool finalized trades and calculates exact rational OHLC prices and
+integer volumes, omitting empty intervals. It does not retrieve or verify
+trades and is not connected to the UI.
+
+The interface presents the project-specific dimensions
+`123|4|5|6(1[0])|6(2[7])|6(3[8])|6(4[9{10}])` without assigning unprovided
+meanings to their components. It describes the project's association of Gram
+with Pavel Durov and its TON-Coin identity with Satoramy, not a verified claim
+of ownership of the native currency or of authority over the network. The
+[TON documentation](https://docs.ton.org/foundations/whitepapers/overview)
+states that Toncoin was renamed Gram after a vote; a future name change is not
+guaranteed by this project.
+
 Open the configured URL, connect a wallet, and select the wallet's network in
 the transfer form. A wallet confirmation is required for every transfer. The
 wallet's returned message is not proof of on-chain completion; inspect the
 transaction in a block explorer. TON Connect handles connection restoration and
 mobile wallet handoff. Wallet availability depends on the wallet and device;
 WalletConnect is a separate protocol and is not implemented here.
+
+Use **Disconnect wallet** to end this app's wallet connection. Disconnecting
+does not cancel transactions already approved or submitted. The displayed
+developer address is public and informational; the app does not authenticate
+an owner or restrict access to an owner wallet. Never share recovery phrases
+or private keys.
+
+## Local AI
+
+The optional in-browser TON-Coin assistant is inspired by the TGRAM Copilot
+interface but does not use TGRAM's API, credits, sessions, or hosted inference.
+Select **Load local model** to download the third-party Qwen2.5-0.5B model and
+its runtime from WebLLM's external hosts. This can require a large download,
+significant device memory, and a WebGPU-compatible browser and GPU; some mobile
+devices will not work. The model runs locally after loading and prompts are not
+sent to an AI service. The model is not trained or owned by TON-Coin.
+
+Chat history is held in page memory only and is lost on reload or closing the
+page; model files may be cached by the browser. Users can opt in to share their
+connected public wallet address with the local model; changing this choice
+clears the chat and changing or disconnecting the wallet resets the AI session.
+The assistant cannot control wallets or access blockchain data, TON Cells or developer sessions, and does not
+authenticate an owner, provide shared accounts, or implement a credit system.
+Its answers may be incorrect. Never enter private keys or recovery phrases.
 
 An experimental, mainnet-only TON-to-Jetton swap interface can be explicitly
 enabled at build time with `VITE_ENABLE_EXPERIMENTAL_SWAPS=true`. It uses
