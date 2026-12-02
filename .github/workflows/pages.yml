@@ -30,6 +30,7 @@ jobs:
         env:
           VITE_APP_URL: https://rfof-network.github.io/TON-Coin
           VITE_PROFILE_API_URL: ${{ vars.PROFILE_API_URL }}
+          VITE_GITHUB_APP_SLUG: ${{ vars.GITHUB_APP_SLUG }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

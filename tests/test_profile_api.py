@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import io
 import json
 import os
 import time
@@ -20,7 +21,7 @@ def signed_init_data(bot_token, user_id=42, auth_date=None):
         "user": json.dumps({"id": user_id, "first_name": "Test"}),
     }
     data_check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
-    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    secret = hmac.new(bot_token.encode(), b"WebAppData", hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret, data_check.encode(), hashlib.sha256).hexdigest()
     return urlencode(fields)
 
@@ -169,6 +170,15 @@ class ProfileApiTests(unittest.TestCase):
         with patch("api.profile.urlopen", side_effect=[inaccessible, inaccessible]):
             with self.assertRaisesRegex(profile.ApiError, "global_profile_storage_unavailable"):
                 profile.github_request("GET", "profiles/42.json")
+
+    def test_sends_server_github_token_only_as_bearer_auth_to_api(self):
+        response = io.BytesIO(b'{"sha":"abc"}')
+        response.status = 200
+        with patch("api.profile.urlopen", return_value=response) as urlopen:
+            profile.github_request("GET", "profiles/42.json")
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-github-token")
+        self.assertEqual(request.full_url, "https://api.github.com/repos/owner/private-profiles/contents/profiles/42.json")
 
 
 if __name__ == "__main__":

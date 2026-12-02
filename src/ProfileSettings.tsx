@@ -21,12 +21,29 @@ function trustedEndpoint(value: string): string | null {
   }
 }
 
-export function ProfileSettings({ apiUrl }: { apiUrl: string }) {
+export function getGitHubAppInstallUrl(slug: string): string | null {
+  const normalized = slug.trim();
+  if (!/^[a-z0-9-]{1,100}$/i.test(normalized)) return null;
+  return `https://github.com/apps/${encodeURIComponent(normalized)}/installations/new`;
+}
+
+export function ProfileSettings({ apiUrl, githubAppSlug }: { apiUrl: string; githubAppSlug: string }) {
   const endpoint = trustedEndpoint(apiUrl);
+  const githubInstallUrl = getGitHubAppInstallUrl(githubAppSlug);
   const [profileJson, setProfileJson] = useState('');
   const [record, setRecord] = useState<ProfileRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [githubStatus, setGithubStatus] = useState('');
+
+  function connectGitHub() {
+    if (!githubInstallUrl) {
+      setGithubStatus('GitHub Connect ist nicht konfiguriert. Betreiber muss die öffentliche GitHub-App-Kennung setzen.');
+      return;
+    }
+    window.open(githubInstallUrl, '_blank', 'noopener,noreferrer');
+    setGithubStatus('GitHub-App-Installationsauswahl geöffnet. Wähle dort ein Konto und die erlaubten Repositories. Eine Installation ist noch keine Anmeldung in TON-Coin und verbindet allein keine Profil-API.');
+  }
 
   async function request(action: 'read' | 'save', profile?: Record<string, unknown>) {
     if (!endpoint) {
@@ -82,6 +99,11 @@ export function ProfileSettings({ apiUrl }: { apiUrl: string }) {
       <h2>Globales Profil und Settings</h2>
       <p>Profil-JSON wird ausschließlich nach erfolgreicher Serverbestätigung als global gespeichert angezeigt. Es gibt keinen Browser-LocalStorage-Fallback. Anmeldung und Datenzugriff sind an die verifizierte Telegram-Identität gebunden.</p>
       <p className="notice">Speichere keine Passwörter, privaten Schlüssel, Seed-/Recovery-Phrasen, Tokens oder Zugangsdaten. Das Backend weist entsprechend benannte Felder zurück.</p>
+      <h3>GitHub-App verbinden</h3>
+      <p>GitHub öffnet den offiziellen Installationsdialog zur Konto- und Repository-Auswahl. Prüfe vor dem Installieren Eigentümer und Berechtigungen der App.</p>
+      <button type="button" onClick={connectGitHub}>GitHub Connect · Konto auswählen</button>
+      {!githubInstallUrl && <p className="notice">GitHub App slug fehlt: der Auswahl-Dialog kann erst mit einer eingerichteten GitHub App geöffnet werden.</p>}
+      <p role="status" aria-live="polite">{githubStatus}</p>
       {!endpoint && <p className="notice">Kein gültiger HTTPS-Profil-Endpunkt konfiguriert. Laden und Speichern sind deaktiviert; Profiländerungen werden nicht lokal abgelegt.</p>}
       {endpoint && <p>Globaler Speicher: {record ? `${record.repository}/${record.path}` : 'GitHub-JSON (nach dem Laden wird der konkrete Pfad angezeigt)'}</p>}
       {record?.updatedAt && <p>Global aktualisiert: <time dateTime={record.updatedAt}>{record.updatedAt}</time></p>}

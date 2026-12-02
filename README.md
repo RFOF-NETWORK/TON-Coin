@@ -74,6 +74,15 @@ fields whose names indicate passwords, tokens, private keys, or recovery
 phrases and limits the JSON payload to 16 KB. It is not a general database or
 an OAuth provider.
 
+Set the GitHub Actions variable `GITHUB_APP_SLUG` to the slug of a **publicly
+installable GitHub App** you control. The GitHub Connect button opens GitHub's
+official `/apps/<slug>/installations/new` selector so a user can choose an
+account and repositories, then explicitly grant that app's configured
+permissions. This is GitHub App installation, not OAuth login; TON-Coin does
+not claim an installation is connected to its profile API unless a separate
+server-side integration verifies the installation. Keep the App's permissions
+least-privilege and its private key server-side.
+
 The endpoint source is deployable but requires those operator-managed secrets
 and a Vercel deployment before global profile sync can be used. Until then, the
 profile panel remains unavailable rather than persisting data only locally.

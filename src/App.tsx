@@ -87,7 +87,10 @@ export function App() {
         <p>Transactions require confirmation in your wallet. Check the recipient, amount and network before approving. Never share your recovery phrase or private keys.</p>
         <p className="notice">This project is not audited or production-ready. Disconnecting does not cancel transactions already approved or submitted.</p>
       </section>
-      <ProfileSettings apiUrl={import.meta.env.VITE_PROFILE_API_URL ?? ''} />
+      <ProfileSettings
+        apiUrl={import.meta.env.VITE_PROFILE_API_URL ?? ''}
+        githubAppSlug={import.meta.env.VITE_GITHUB_APP_SLUG ?? ''}
+      />
       <section>
         <h2>Three-layer ecosystem</h2>
         <p>The intended roles are shown below; the links open the existing applications, not a shared cloud session.</p>

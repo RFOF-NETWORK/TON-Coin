@@ -57,7 +57,7 @@ def verify_telegram_init_data(init_data, bot_token, now=None):
         raise ApiError(401, "telegram_login_required")
 
     data_check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
-    secret_key = hmac.new(b"WebAppData", bot_token.encode("utf-8"), hashlib.sha256).digest()
+    secret_key = hmac.new(bot_token.encode("utf-8"), b"WebAppData", hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, data_check.encode("utf-8"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, supplied_hash):
         raise ApiError(401, "telegram_login_invalid")
