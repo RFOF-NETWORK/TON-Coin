@@ -25,8 +25,8 @@ describe('wallet controls', () => {
     expect(html).toContain('https://rfof-network.github.io/rfof-network.github.ton/');
     expect(html).toContain('TON-Coin Blockchain Cloud');
     expect(html).toContain('sessions are not shared automatically');
-    expect(html).toContain('GitHub Connect · Konto auswählen');
-    expect(html).toContain('GitHub App slug fehlt');
+    expect(html).toContain('GitHub Connect');
+    expect(html).toContain('Repositories laden');
     expect(html).toContain('actual contract transactions pay network fees in the native currency');
     expect(html).toContain('None guarantees demand, rewards, or a rising price');
     expect(html).toContain('does not automatically create liquidity, stake, or spend funds');

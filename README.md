@@ -74,14 +74,21 @@ fields whose names indicate passwords, tokens, private keys, or recovery
 phrases and limits the JSON payload to 16 KB. It is not a general database or
 an OAuth provider.
 
-Set the GitHub Actions variable `GITHUB_APP_SLUG` to the slug of a **publicly
-installable GitHub App** you control. The GitHub Connect button opens GitHub's
-official `/apps/<slug>/installations/new` selector so a user can choose an
-account and repositories, then explicitly grant that app's configured
-permissions. This is GitHub App installation, not OAuth login; TON-Coin does
-not claim an installation is connected to its profile API unless a separate
-server-side integration verifies the installation. Keep the App's permissions
-least-privilege and its private key server-side.
+**GitHub Connect** uses TGRAM's existing `/api/settings` GitHub device flow.
+Open TON-Coin inside the TGRAM Mini App in Telegram, start the login, open
+GitHub's device page and enter the displayed code, then confirm in TON-Coin.
+TGRAM verifies the Telegram identity and stores the GitHub token server-side.
+After confirmation, the app can list and select up to the 50 repositories
+returned by TGRAM; the selection is in-memory for that view only, not a change
+to the global profile repository. Disconnect clears TGRAM's stored connection;
+revoke the app's GitHub authorization separately in GitHub settings if desired.
+The flow depends on TGRAM's deployment and configured GitHub device client ID.
+In an ordinary browser without Telegram initData it cannot authenticate.
+
+The optional `GITHUB_APP_SLUG` Actions variable also exposes a separate GitHub
+App installation link; installation does not itself log in or connect the
+profile API. The global profile API uses its own operator-configured repository
+and token, not the user's TGRAM GitHub connection.
 
 The endpoint source is deployable but requires those operator-managed secrets
 and a Vercel deployment before global profile sync can be used. Until then, the
