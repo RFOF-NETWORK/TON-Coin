@@ -8,7 +8,7 @@ import base64
 from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from api import profile
 
@@ -182,6 +182,12 @@ class ProfileApiTests(unittest.TestCase):
             with self.assertRaisesRegex(profile.ApiError, "global_profile_storage_unavailable"):
                 profile.github_request("GET", "profiles/42.json")
 
+    def test_missing_write_target_is_not_reported_as_success(self):
+        missing = HTTPError("https://api.github.com", 404, "Not Found", {}, None)
+        with patch("api.profile.urlopen", side_effect=missing):
+            with self.assertRaisesRegex(profile.ApiError, "global_profile_storage_unavailable"):
+                profile.github_request("PUT", "profiles/42.json", {"content": "e30="})
+
     def test_sends_server_github_token_only_as_bearer_auth_to_api(self):
         response = io.BytesIO(b'{"sha":"abc"}')
         response.status = 200
@@ -189,7 +195,150 @@ class ProfileApiTests(unittest.TestCase):
             profile.github_request("GET", "profiles/42.json")
         request = urlopen.call_args.args[0]
         self.assertEqual(request.get_header("Authorization"), "Bearer test-github-token")
-        self.assertEqual(request.full_url, "https://api.github.com/repos/owner/private-profiles/contents/profiles/42.json")
+        self.assertEqual(request.full_url, "https://api.github.com/repos/owner/private-profiles/contents/profiles/42.json?ref=main")
+
+
+class MirrorTests(unittest.TestCase):
+    def setUp(self):
+        self.repositories = ["owner/one", "owner/two", "owner/three"]
+        self.files = {}
+        self.env = patch.dict(os.environ, {
+            "PROFILE_MIRROR_REPOSITORIES": json.dumps(self.repositories),
+            "PROFILE_GITHUB_TOKEN": "test-token",
+            "PROFILE_GITHUB_BRANCH": "main",
+            "PROFILE_ENCRYPTION_KEY_B64": base64.b64encode(b"k" * 32).decode(),
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.privacy = patch("api.profile.verify_private_mirrors")
+        self.privacy.start()
+        self.addCleanup(self.privacy.stop)
+        self.requests = patch("api.profile.github_request", side_effect=self.github)
+        self.requests.start()
+        self.addCleanup(self.requests.stop)
+
+    def github(self, method, path, body=None, repository=None):
+        self.assertEqual(path, "profiles/42.json")
+        existing = self.files.get(repository)
+        if method == "GET":
+            return (200, existing.copy()) if existing else (404, None)
+        if existing and body.get("sha") != existing["sha"]:
+            raise profile.ApiError(409, "global_profile_conflict")
+        if not existing and "sha" in body:
+            raise profile.ApiError(409, "global_profile_conflict")
+        raw = base64.b64decode(body["content"])
+        sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+        self.files[repository] = {"sha": sha, "content": body["content"]}
+        return 200, {}
+
+    def test_reads_saves_and_verifies_identical_encrypted_mirrors(self):
+        initial = profile.load_profile("42")
+        result = profile.save_profile("42", {"name": "example"}, initial["revision"])
+        self.assertEqual(result["profile"], {"name": "example"})
+        self.assertEqual(result["repositories"], self.repositories)
+        self.assertEqual(len({entry["content"] for entry in self.files.values()}), 1)
+        self.assertNotIn("example", base64.b64decode(self.files[self.repositories[0]]["content"]).decode())
+        self.assertEqual(profile.load_profile("42")["revision"], result["revision"])
+
+    def test_authenticated_api_requires_and_returns_mirror_revision(self):
+        token = "mirror-bot-token"
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": token}):
+            auth = signed_init_data(token)
+            _status, initial = profile.handle_api("POST", None, {"action": "read", "initData": auth})
+            _status, saved = profile.handle_api("POST", None, {
+                "action": "save", "initData": auth, "revision": initial["revision"], "profile": {"theme": "dark"},
+            })
+        self.assertTrue(saved["ok"])
+        self.assertEqual(saved["profile"], {"theme": "dark"})
+        self.assertNotEqual(saved["revision"], initial["revision"])
+
+    def test_api_uses_github_http_contract_for_all_mirrors(self):
+        self.requests.stop()
+        self.privacy.stop()
+
+        def fake_http(request, timeout):
+            self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+            self.assertEqual(timeout, 3)
+            url = urlsplit(request.full_url)
+            parts = url.path.split("/")
+            repo = "/".join(parts[2:4])
+            self.assertIn(repo, self.repositories)
+            if len(parts) == 4:
+                status, payload = 200, {"private": True}
+            elif parts[4] == "branches":
+                status, payload = 200, {"name": "main"}
+            else:
+                self.assertEqual(parts[4], "contents")
+                if request.method == "GET":
+                    self.assertEqual(url.query, "ref=main")
+                body = json.loads(request.data) if request.data else None
+                status, payload = self.github(request.method, "/".join(parts[5:]), body, repo)
+            if status == 404:
+                raise HTTPError(request.full_url, 404, "Not Found", {}, None)
+            response = io.BytesIO(json.dumps(payload).encode())
+            response.status = status
+            return response
+
+        with patch("api.profile.urlopen", side_effect=fake_http):
+            initial = profile.load_profile("42")
+            saved = profile.save_profile("42", {"theme": "dark"}, initial["revision"])
+            self.assertEqual(profile.load_profile("42")["profile"], {"theme": "dark"})
+        self.assertEqual(saved["repositories"], self.repositories)
+
+    def test_stale_revision_cannot_overwrite(self):
+        initial = profile.load_profile("42")
+        profile.save_profile("42", {"name": "first"}, initial["revision"])
+        with self.assertRaisesRegex(profile.ApiError, "global_profile_conflict"):
+            profile.save_profile("42", {"name": "stale"}, initial["revision"])
+        self.assertEqual(profile.load_profile("42")["profile"], {"name": "first"})
+
+    def test_partial_failure_is_explicit_and_blocks_future_reads_and_writes(self):
+        initial = profile.load_profile("42")
+        original = self.github
+
+        def fail_second(method, path, body=None, repository=None):
+            if method == "PUT" and repository == self.repositories[1]:
+                raise profile.ApiError(503, "global_profile_storage_unavailable")
+            return original(method, path, body, repository)
+
+        with patch("api.profile.github_request", side_effect=fail_second):
+            with self.assertRaisesRegex(profile.ApiError, "profile_mirror_write_incomplete"):
+                profile.save_profile("42", {"name": "new"}, initial["revision"])
+        with self.assertRaisesRegex(profile.ApiError, "profile_mirror_conflict"):
+            profile.load_profile("42")
+        with self.assertRaisesRegex(profile.ApiError, "profile_mirror_conflict"):
+            profile.save_profile("42", {"name": "retry"}, initial["revision"])
+
+    def test_configuration_rejects_duplicate_and_invalid_repositories(self):
+        for value in ('["owner/one","OWNER/ONE"]', '["owner/one"]', 'not-json', '["owner/one","../bad"]'):
+            with self.subTest(value=value), patch.dict(os.environ, {"PROFILE_MIRROR_REPOSITORIES": value}):
+                with self.assertRaisesRegex(profile.ApiError, "profile_mirrors_not_configured"):
+                    profile.mirror_repositories()
+
+    def test_requires_revision_and_does_not_write(self):
+        with self.assertRaisesRegex(profile.ApiError, "profile_revision_required"):
+            profile.save_profile("42", {"name": "new"})
+        self.assertEqual(self.files, {})
+
+    def test_private_check_rejects_public_or_inaccessible_repositories(self):
+        self.privacy.stop()
+        response = io.BytesIO(b'{"private":false}')
+        response.status = 200
+        with patch("api.profile.urlopen", return_value=response):
+            with self.assertRaisesRegex(profile.ApiError, "profile_mirror_not_private"):
+                profile.load_profile("42")
+        unavailable = HTTPError("https://api.github.com", 404, "Not Found", {}, None)
+        with patch("api.profile.urlopen", side_effect=unavailable):
+            with self.assertRaisesRegex(profile.ApiError, "profile_mirror_unavailable"):
+                profile.load_profile("42")
+
+    def test_missing_branch_is_not_treated_as_an_empty_profile(self):
+        self.requests.stop()
+        missing = HTTPError("https://api.github.com", 404, "Not Found", {}, None)
+        with patch("api.profile.urlopen", side_effect=[missing, missing]) as urlopen:
+            with self.assertRaisesRegex(profile.ApiError, "global_profile_storage_unavailable"):
+                profile.github_request("GET", "profiles/42.json", repository=self.repositories[0])
+        self.assertTrue(urlopen.call_args_list[1].args[0].full_url.endswith("/branches/main"))
 
 
 if __name__ == "__main__":

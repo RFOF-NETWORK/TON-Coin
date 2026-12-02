@@ -105,6 +105,56 @@ The endpoint source is deployable but requires those operator-managed secrets
 and a Vercel deployment before global profile sync can be used. Until then, the
 profile panel remains unavailable rather than persisting data only locally.
 
+### Optional encrypted profile mirrors
+
+The profile API can additionally write the **same encrypted profile envelope**
+to 2–9 private GitHub repositories. This is GitHub repository replication
+through one API, not independent cloud providers, a shared TGRAM database, an
+on-chain record, or a highly available multi-master system. No login sessions,
+GitHub tokens or wallet secrets are replicated. All repositories are peers for
+consistency checks: no repository is chosen as the authoritative winner.
+
+To enable it, prepare private repositories with the same existing branch and
+give the server-side `PROFILE_GITHUB_TOKEN` Contents read/write access to each.
+Set the server-side variable `PROFILE_MIRROR_REPOSITORIES` to a JSON array,
+for example `["owner/private-profile-a","owner/private-profile-b","owner/private-profile-c"]`.
+The shared `PROFILE_GITHUB_BRANCH`, path template and encryption key apply to
+all of them. The API checks that each repository is private before access.
+When the variable is absent, the original single-repository mode remains in
+effect. Do not configure public repositories or put secrets in frontend
+variables.
+
+Before enabling mirrors on existing data, pause **all** profile writers and
+copy each existing encrypted profile file byte-for-byte to the same path and
+branch in every mirror. Check the copies match before switching configuration.
+All writers must use this API; direct GitHub edits and old API deployments can
+cause conflicts. Mirror reads require every repository to be reachable and
+contain identical bytes, or all to lack the profile. Saves require the
+`revision` returned by a preceding read; the PHP client accepts it as the third
+argument to `save`. A successful save means the API wrote and reread the same
+encrypted envelope from all targets. GitHub's Contents API uses the old file
+SHA to detect conflicting file updates, but does **not** make writes across
+repositories atomic ([GitHub documentation](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents)).
+
+An outage, timeout or concurrent write can therefore leave a partial update.
+The API reports `profile_mirror_write_incomplete` or `profile_mirror_conflict`
+and refuses mismatched reads and further saves; it never silently chooses a
+winner. On such an error, pause writers, back up every affected encrypted
+file and its Git history, inspect and explicitly resolve the versions, then
+copy the chosen encrypted file byte-for-byte to all targets using each target's
+current SHA. Resume only after all copies match. Protect the encryption key
+and backups throughout. A network timeout can occur after a write was accepted,
+so even an unconfirmed response requires inspection before retrying.
+
+Nine targets involve many serial GitHub requests. Configure the hosting
+function's maximum duration to at least 180 seconds and use a hosting plan
+that permits it; intermediary timeouts can still interrupt a write. See
+[Vercel's function duration documentation](https://vercel.com/docs/functions/configuring-functions/duration).
+This design deliberately sacrifices availability when any target fails, and
+GitHub, the single API deployment and the shared key remain common points of
+failure. Repository copies do not by themselves establish six or nine
+independently operated clouds.
+
 The local assistant also provides `/security`, `/security aes` and
 `/security nmap`. These are defensive guidance, not device scans: the app does
 not invoke Nmap or claim to detect malware, MITM interception, backdoors or

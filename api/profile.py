@@ -159,15 +159,19 @@ def decrypt_profile(user_id, envelope):
         raise ApiError(502, "global_profile_data_invalid") from None
 
 
-def github_request(method, path, body=None):
+def github_request(method, path, body=None, repository=None):
     token = os.environ.get("PROFILE_GITHUB_TOKEN", "").strip()
-    repo = os.environ.get("PROFILE_GITHUB_REPO", "").strip()
-    if not token or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+    repo = repository or os.environ.get("PROFILE_GITHUB_REPO", "").strip()
+    if not token or not valid_repository(repo):
         raise ApiError(503, "global_profile_storage_not_configured")
 
+    timeout = 3 if repository else 10
     encoded_repo = "/".join(quote(part, safe="") for part in repo.split("/"))
     encoded_path = "/".join(quote(part, safe="") for part in path.split("/"))
     api_path = f"https://api.github.com/repos/{encoded_repo}/contents/{encoded_path}"
+    if method == "GET":
+        branch = os.environ.get("PROFILE_GITHUB_BRANCH", "main")
+        api_path += f"?ref={quote(branch, safe='')}"
     headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
@@ -177,28 +181,31 @@ def github_request(method, path, body=None):
     data = json.dumps(body, separators=(",", ":")).encode("utf-8") if body is not None else None
     request = Request(api_path, data=data, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=10) as response:
+        with urlopen(request, timeout=timeout) as response:
             content = response.read(100_000)
             return response.status, json.loads(content) if content else None
     except HTTPError as error:
         if error.code == 404:
+            if method != "GET":
+                raise ApiError(503, "global_profile_storage_unavailable") from None
             repository_request = Request(
-                f"https://api.github.com/repos/{encoded_repo}",
+                f"https://api.github.com/repos/{encoded_repo}/branches/"
+                f"{quote(os.environ.get('PROFILE_GITHUB_BRANCH', 'main'), safe='')}",
                 headers=headers,
                 method="GET",
             )
             try:
-                with urlopen(repository_request, timeout=10) as response:
+                with urlopen(repository_request, timeout=timeout) as response:
                     response.read(100_000)
                 return 404, None
-            except (HTTPError, URLError, TimeoutError):
+            except (HTTPError, URLError, OSError):
                 raise ApiError(503, "global_profile_storage_unavailable") from None
         if error.code in (409, 422):
             raise ApiError(409, "global_profile_conflict") from None
         if error.code in (401, 403):
             raise ApiError(503, "global_profile_storage_unavailable") from None
         raise ApiError(502, "global_profile_storage_failed") from None
-    except (URLError, TimeoutError, json.JSONDecodeError):
+    except (URLError, OSError, json.JSONDecodeError):
         raise ApiError(502, "global_profile_storage_unavailable") from None
 
 
@@ -212,7 +219,122 @@ def profile_path(user_id):
     return path
 
 
+def valid_repository(repo):
+    return bool(
+        re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+        and all(part not in (".", "..") for part in repo.split("/"))
+    )
+
+
+def mirror_repositories():
+    configured = os.environ.get("PROFILE_MIRROR_REPOSITORIES", "").strip()
+    if not configured:
+        return []
+    try:
+        repositories = json.loads(configured)
+    except (ValueError, TypeError):
+        raise ApiError(503, "profile_mirrors_not_configured") from None
+    if (
+        not isinstance(repositories, list)
+        or not 2 <= len(repositories) <= 9
+        or any(not isinstance(repo, str) or not valid_repository(repo) for repo in repositories)
+        or len({repo.lower() for repo in repositories}) != len(repositories)
+    ):
+        raise ApiError(503, "profile_mirrors_not_configured")
+    return repositories
+
+
+def verify_private_mirrors(repositories):
+    token = os.environ.get("PROFILE_GITHUB_TOKEN", "").strip()
+    if not token:
+        raise ApiError(503, "global_profile_storage_not_configured")
+    for repo in repositories:
+        encoded_repo = "/".join(quote(part, safe="") for part in repo.split("/"))
+        request = Request(
+            f"https://api.github.com/repos/{encoded_repo}",
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "TON-Coin-InterBOxSpiderWeb-Profile",
+            },
+        )
+        try:
+            with urlopen(request, timeout=3) as response:
+                metadata = json.loads(response.read(100_000))
+        except (HTTPError, URLError, OSError, ValueError):
+            raise ApiError(503, "profile_mirror_unavailable") from None
+        if not isinstance(metadata, dict) or metadata.get("private") is not True:
+            raise ApiError(503, "profile_mirror_not_private")
+
+
+def read_mirrors(user_id, repositories):
+    verify_private_mirrors(repositories)
+    path = profile_path(user_id)
+    entries = []
+    for repo in repositories:
+        status, content = github_request("GET", path, repository=repo)
+        if status == 404:
+            entries.append((repo, None, None))
+            continue
+        try:
+            sha = content["sha"]
+            if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+                raise ValueError
+            raw = base64.b64decode(content["content"].replace("\n", "").replace("\r", ""), validate=True)
+            stored = json.loads(raw.decode("utf-8"))
+            decrypt_profile(user_id, stored)
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(502, "global_profile_data_invalid") from None
+        entries.append((repo, sha, raw))
+    if any(entry[2] != entries[0][2] for entry in entries[1:]):
+        raise ApiError(409, "profile_mirror_conflict")
+    raw = entries[0][2]
+    revision = hashlib.sha256(raw if raw is not None else b"").hexdigest()
+    if raw is None:
+        profile, updated_at = {}, None
+    else:
+        profile, updated_at = decrypt_profile(user_id, json.loads(raw.decode("utf-8")))
+    return entries, {
+        "profile": profile, "updatedAt": updated_at, "storage": "github-mirrors",
+        "repository": repositories[0], "repositories": repositories, "path": path, "revision": revision,
+    }
+
+
+def save_mirrors(user_id, profile, repositories, expected_revision):
+    profile = validate_profile(profile)
+    if not isinstance(expected_revision, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_revision):
+        raise ApiError(400, "profile_revision_required")
+    entries, current = read_mirrors(user_id, repositories)
+    if not hmac.compare_digest(current["revision"], expected_revision):
+        raise ApiError(409, "global_profile_conflict")
+    timestamp = datetime.now(timezone.utc).isoformat()
+    raw = json.dumps(encrypt_profile(user_id, profile, timestamp), ensure_ascii=False, indent=2).encode("utf-8")
+    for repo, sha, _previous in entries:
+        body = {
+            "message": "Update encrypted TON-Coin profile mirror",
+            "content": base64.b64encode(raw).decode("ascii"),
+            "branch": os.environ.get("PROFILE_GITHUB_BRANCH", "main"),
+        }
+        if sha is not None:
+            body["sha"] = sha
+        try:
+            github_request("PUT", profile_path(user_id), body, repository=repo)
+        except ApiError:
+            raise ApiError(503, "profile_mirror_write_incomplete") from None
+    try:
+        _entries, result = read_mirrors(user_id, repositories)
+    except ApiError:
+        raise ApiError(503, "profile_mirror_write_incomplete") from None
+    if result["revision"] != hashlib.sha256(raw).hexdigest():
+        raise ApiError(503, "profile_mirror_write_incomplete")
+    return result
+
+
 def load_profile(user_id):
+    repositories = mirror_repositories()
+    if repositories:
+        return read_mirrors(user_id, repositories)[1]
     status, content = github_request("GET", profile_path(user_id))
     repository = os.environ["PROFILE_GITHUB_REPO"]
     path = profile_path(user_id)
@@ -233,7 +355,10 @@ def load_profile(user_id):
     }
 
 
-def save_profile(user_id, profile):
+def save_profile(user_id, profile, expected_revision=None):
+    repositories = mirror_repositories()
+    if repositories:
+        return save_mirrors(user_id, profile, repositories, expected_revision)
     profile = validate_profile(profile)
     path = profile_path(user_id)
     status, current = github_request("GET", path)
@@ -277,7 +402,7 @@ def handle_api(method, origin, body):
     if action == "save":
         if "profile" not in body:
             raise ApiError(400, "profile_required")
-        return 200, {"ok": True, **save_profile(user_id, body["profile"])}
+        return 200, {"ok": True, **save_profile(user_id, body["profile"], body.get("revision"))}
     raise ApiError(400, "unknown_action")
 
 

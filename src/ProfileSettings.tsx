@@ -7,7 +7,9 @@ type ProfileRecord = {
   updatedAt: string | null;
   storage: string;
   repository: string;
+  repositories?: string[];
   path: string;
+  revision?: string;
 };
 
 function trustedEndpoint(value: string): string | null {
@@ -101,7 +103,11 @@ export function ProfileSettings({ apiUrl, githubAppSlug }: { apiUrl: string; git
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         cache: 'no-store',
-        body: JSON.stringify({ action, initData, ...(profile ? { profile } : {}) }),
+        body: JSON.stringify({
+          action, initData,
+          ...(profile ? { profile } : {}),
+          ...(action === 'save' && record?.revision ? { revision: record.revision } : {}),
+        }),
       });
       const result = await response.json() as Partial<ProfileRecord> & { error?: string };
       if (!response.ok || result.ok !== true || !result.profile || typeof result.profile !== 'object') {
@@ -110,9 +116,23 @@ export function ProfileSettings({ apiUrl, githubAppSlug }: { apiUrl: string; git
       const next = result as ProfileRecord;
       setRecord(next);
       setProfileJson(JSON.stringify(next.profile, null, 2));
-      setStatus(action === 'read' ? 'Profil aus dem globalen GitHub-JSON geladen.' : 'Profil im globalen GitHub-JSON gespeichert.');
+      const location = next.repositories ? `allen ${next.repositories.length} GitHub-Spiegeln` : 'dem globalen GitHub-JSON';
+      setStatus(action === 'read' ? `Profil aus ${location} geladen.` : `Profil in ${location} gespeichert.`);
     } catch (error) {
-      setStatus(error instanceof Error ? `Globaler Profilzugriff fehlgeschlagen: ${error.message}` : 'Globaler Profilzugriff fehlgeschlagen.');
+      const code = error instanceof Error ? error.message : '';
+      if (action === 'save' || code === 'profile_mirror_conflict') {
+        setRecord(null);
+      }
+      const message = code === 'profile_mirror_conflict'
+        ? 'Die Spiegel stimmen nicht überein. Speichern ist gesperrt; ein Betreiber muss den Konflikt prüfen.'
+        : code === 'profile_mirror_write_incomplete'
+          ? 'Die Speicherung ist möglicherweise nur teilweise erfolgt. Nicht erneut speichern; ein Betreiber muss alle Spiegel prüfen.'
+          : code === 'global_profile_conflict'
+            ? 'Das Profil wurde zwischenzeitlich geändert. Bitte erneut laden, bevor du speicherst.'
+            : action === 'save'
+              ? `Die Speicherung konnte nicht bestätigt werden und könnte teilweise erfolgt sein. Bitte Speicher vor erneutem Versuch prüfen. ${code}`
+              : code;
+      setStatus(message ? `Globaler Profilzugriff fehlgeschlagen: ${message}` : 'Globaler Profilzugriff fehlgeschlagen.');
     } finally {
       setBusy(false);
     }
@@ -163,7 +183,7 @@ export function ProfileSettings({ apiUrl, githubAppSlug }: { apiUrl: string; git
       {githubInstallUrl && <p><a href={githubInstallUrl} target="_blank" rel="noopener noreferrer">Optional: GitHub-App installieren und Berechtigungen auswählen</a></p>}
       <p role="status" aria-live="polite">{githubStatus}</p>
       {!endpoint && <p className="notice">Kein gültiger HTTPS-Profil-Endpunkt konfiguriert. Laden und Speichern sind deaktiviert; Profiländerungen werden nicht lokal abgelegt.</p>}
-      {endpoint && <p>Globaler Speicher: {record ? `${record.repository}/${record.path}` : 'GitHub-JSON (nach dem Laden wird der konkrete Pfad angezeigt)'}</p>}
+      {endpoint && <p>Globaler Speicher: {record ? `${(record.repositories ?? [record.repository]).join(', ')} / ${record.path}` : 'GitHub-JSON (nach dem Laden werden die konkreten Ziele angezeigt)'}</p>}
       {record?.updatedAt && <p>Global aktualisiert: <time dateTime={record.updatedAt}>{record.updatedAt}</time></p>}
       {!record && <p className="notice">Lade zuerst das globale Profil. Nicht geladene lokale Eingaben können nicht gespeichert werden.</p>}
       <label>Profil-JSON

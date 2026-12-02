@@ -28,12 +28,12 @@ final class ProfileApiClient
         return $this->request('read', $telegramInitData);
     }
 
-    public function save(string $telegramInitData, array $profile): array
+    public function save(string $telegramInitData, array $profile, ?string $revision = null): array
     {
-        return $this->request('save', $telegramInitData, $profile);
+        return $this->request('save', $telegramInitData, $profile, $revision);
     }
 
-    private function request(string $action, string $telegramInitData, ?array $profile = null): array
+    private function request(string $action, string $telegramInitData, ?array $profile = null, ?string $revision = null): array
     {
         if ($telegramInitData === '' || strlen($telegramInitData) > 4096) {
             throw new InvalidArgumentException('A Telegram Mini App initData value is required.');
@@ -45,6 +45,9 @@ final class ProfileApiClient
         $payload = ['action' => $action, 'initData' => $telegramInitData];
         if ($profile !== null) {
             $payload['profile'] = $profile;
+        }
+        if ($revision !== null) {
+            $payload['revision'] = $revision;
         }
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $handle = curl_init($this->endpoint);
@@ -58,7 +61,7 @@ final class ProfileApiClient
             CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT => 15,
+            CURLOPT_TIMEOUT => 190,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
