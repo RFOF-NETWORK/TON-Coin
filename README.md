@@ -84,6 +84,12 @@ to the global profile repository. Disconnect clears TGRAM's stored connection;
 revoke the app's GitHub authorization separately in GitHub settings if desired.
 The flow depends on TGRAM's deployment and configured GitHub device client ID.
 In an ordinary browser without Telegram initData it cannot authenticate.
+The TON-Coin AI chat can also show the connected account with `/github` and
+list accessible repositories with `/repos` without loading the local model.
+It does not execute GitHub writes. TGRAM's separate private Telegram bot has
+`/code` for AI-generated pull requests and a manual merge button; that path is
+not invoked by TON-Coin's web chat. GitHub commits and merges are not TON
+mainnet transactions.
 
 The optional `GITHUB_APP_SLUG` Actions variable also exposes a separate GitHub
 App installation link; installation does not itself log in or connect the

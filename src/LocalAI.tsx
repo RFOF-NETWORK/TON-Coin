@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createLocalAI, MAX_PROMPT_LENGTH, type ChatMessage } from './local-ai';
 import { MessageCells } from './MessageCells';
 import { securityGuidance } from './security-guidance';
+import { getGitHubConnection, getGitHubRepos } from './github-connect';
 import { fetchRepoContext, fetchRepoFile, parseSlashCommand, readCustomCommands, saveCustomCommands, type RepoContext } from './chat-commands';
 import { getTelegramInitData, helpText, requestTgramReply, TGRAM_BOT_COMMANDS, type TgramReply } from './tgram-copilot';
 
@@ -85,6 +86,26 @@ export function LocalAI({ walletAddress, onPrepareTransfer }: {
 
     if (name === 'help') return reply(helpText());
     if (name === 'security') return reply(securityGuidance(args));
+    if (name === 'github') {
+      try {
+        const account = await getGitHubConnection();
+        return reply(account.connected
+          ? `GitHub account connected: ${account.login ?? '(name unavailable)'}. Use /repos to list accessible repositories.`
+          : 'No GitHub account is connected. Use GitHub Connect in Settings first.');
+      } catch (error) {
+        return reply(error instanceof Error ? error.message : 'GitHub account status could not be loaded.');
+      }
+    }
+    if (name === 'repos') {
+      try {
+        const repos = await getGitHubRepos();
+        return reply(repos.length
+          ? `Repositories returned by TGRAM (up to 50):\n${repos.map((repo) => `${repo.name} (${repo.private ? 'private' : 'public'}, ${repo.branch})`).join('\n')}`
+          : 'No repositories returned by TGRAM.');
+      } catch (error) {
+        return reply(error instanceof Error ? error.message : 'Repositories could not be loaded.');
+      }
+    }
     if (name === 'clear') {
       setHistory([]);
       setRemoteDetails(null);
@@ -127,7 +148,7 @@ export function LocalAI({ walletAddress, onPrepareTransfer }: {
           return reply(entries.length ? entries.join('\n') : 'No custom commands. Use /cmd add <name> <prompt>.');
         }
         const key = rawName.toLowerCase().replace(/^\//, '');
-        const reserved = new Set(['help', 'balance', 'send', 'receive', 'swap', 'verlauf', 'mining', 'launch', 'repo', 'file', 'cmd', 'clear', 'credits', 'buy', 'price', 'kosten', 'stars', 'axf', 'meinedaten', 'speichern', 'laden', 'loeschen', 'admin', 'settings', 'ask', 'app', 'security']);
+        const reserved = new Set(['help', 'balance', 'send', 'receive', 'swap', 'verlauf', 'mining', 'launch', 'repo', 'repos', 'github', 'file', 'cmd', 'clear', 'credits', 'buy', 'price', 'kosten', 'stars', 'axf', 'meinedaten', 'speichern', 'laden', 'loeschen', 'admin', 'settings', 'ask', 'app', 'security']);
         if (!/^[a-z][a-z0-9_]{1,30}$/.test(key) || reserved.has(key)) return reply('Invalid or reserved command name.');
         if (operation === 'add') {
           const value = rest.join(' ').trim();
@@ -268,6 +289,7 @@ export function LocalAI({ walletAddress, onPrepareTransfer }: {
     <p>A small third-party open model runs on your device, inspired by TGRAM Copilot. It is not a custom-trained TON-Coin model and cannot control your wallet or access live chain data.</p>
     <p>Loading local mode requires WebGPU, a compatible device and a large download from external model hosts. In local mode, prompts stay on this device. When TGRAM mode is enabled, submitted prompts go to TGRAM's API and AI requests may consume credits. Do not enter recovery phrases or private keys.</p>
     <p className="notice">Bot-paid transactions are not connected to this local chat. <a href="https://t.me/toncoing_bot" target="_blank" rel="noopener noreferrer">Open the TGRAM bot</a> separately; its availability and transaction status depend on TGRAM. Opening it does not send this chat or link its messages to a transaction.</p>
+    <p className="notice">Use /github and /repos to inspect the connected TGRAM GitHub account. This web chat cannot create, commit, push or merge repositories. TGRAM's separate private bot supports /code proposals and manual merge confirmation. GitHub operations are not TON mainnet transactions.</p>
     <label>
       <span><input type="checkbox" checked={useTgram} disabled={remoteBusy} onChange={(event) => {
         setUseTgram(event.target.checked);
@@ -294,9 +316,9 @@ export function LocalAI({ walletAddress, onPrepareTransfer }: {
     </div>}
     <form onSubmit={send}>
       <label>Message
-        <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={MAX_PROMPT_LENGTH} disabled={useTgram ? remoteBusy : phase !== 'ready'} required />
+        <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={MAX_PROMPT_LENGTH} disabled={remoteBusy || phase === 'loading' || phase === 'answering'} required />
       </label>
-      <button type="submit" disabled={useTgram ? remoteBusy || !prompt.trim() : phase !== 'ready' || !prompt.trim()}>{remoteBusy ? 'Waiting for TGRAM…' : 'Send'}</button>
+      <button type="submit" disabled={remoteBusy || phase === 'loading' || phase === 'answering' || !prompt.trim() || (!useTgram && phase !== 'ready' && !parseSlashCommand(prompt))}>{remoteBusy ? 'Waiting for TGRAM…' : 'Send'}</button>
       <button type="button" onClick={() => { setHistory([]); setRemoteDetails(null); }} disabled={remoteBusy || (!useTgram && phase !== 'ready') || history.length === 0}>Clear chat</button>
     </form>
     {prompt.trim() && <MessageCells text={prompt.trim()} />}

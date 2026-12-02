@@ -56,7 +56,7 @@ function safeLinks(value: unknown): TgramReply['links'] {
 export function helpText(): string {
   return [
     `TGRAM-Befehle: ${TGRAM_BOT_COMMANDS.map((name) => `/${name}`).join(', ')}.`,
-    'TON-Coin Chat: /balance, /send TON <Adresse> <Betrag>, /receive, /swap, /verlauf, /mining, /launch, /repo owner/name, /file <Pfad> [Frage], /cmd list|add|remove, /security [aes|nmap], /ask <Frage>, /clear, /app.',
+    'TON-Coin Chat: /balance, /send TON <Adresse> <Betrag>, /receive, /swap, /verlauf, /mining, /launch, /github, /repos, /repo owner/name, /file <Pfad> [Frage], /cmd list|add|remove, /security [aes|nmap], /ask <Frage>, /clear, /app.',
     'Persönliche und Admin-Befehle benötigen eine von Telegram verifizierte Mini-App-Sitzung. /loeschen ja löscht TGRAM-Nutzerdaten.',
     'Nicht implementierte Ansichten werden als nicht verfügbar angezeigt. Transaktionen werden niemals allein durch einen Chat-Befehl gesendet.',
   ].join('\n');
