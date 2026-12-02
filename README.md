@@ -46,6 +46,11 @@ instead of silently overwriting one another. Profile JSON is encrypted on the
 server with AES-256-GCM before it reaches GitHub; the encryption key is never
 sent to the browser or stored in the repository.
 
+The embedded TON-Coin page can obtain Telegram Mini App initData from its
+same-origin TGRAM parent; the Python API independently verifies the signature.
+This does not extend to TGRAM's separate browser-login session or establish
+shared wallet or GitHub authorization.
+
 To deploy the API, create a Vercel project from this repository and configure
 these **server-side** environment variables there. Also set `VITE_APP_URL` to
 that Vercel deployment's public HTTPS URL so the existing TON Connect manifest

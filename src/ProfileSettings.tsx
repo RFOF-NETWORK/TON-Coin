@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { getTelegramInitData } from './tgram-copilot';
-import { disconnectGitHub, finishGitHubConnection, getGitHubConnection, getGitHubRepos, startGitHubConnection, type GitHubConnection, type GitHubDevice, type GitHubRepo } from './github-connect';
+import { disconnectGitHub, finishGitHubConnection, getGitHubConnection, getGitHubRepos, getTgramSession, startGitHubConnection, type GitHubConnection, type GitHubDevice, type GitHubRepo } from './github-connect';
 
 type ProfileRecord = {
   ok: true;
@@ -90,7 +89,7 @@ export function ProfileSettings({ apiUrl, githubAppSlug }: { apiUrl: string; git
       setStatus('Der globale Profil-Endpunkt ist nicht konfiguriert oder keine gültige HTTPS-Adresse.');
       return;
     }
-    const initData = getTelegramInitData();
+    const initData = getTgramSession();
     if (!initData) {
       setStatus('Für den globalen Abruf ist eine verifizierbare Telegram-Mini-App-Sitzung erforderlich. Öffne TON-Coin innerhalb von TGRAM.');
       return;

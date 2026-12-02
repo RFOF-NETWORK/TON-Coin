@@ -21,12 +21,23 @@ def signed_init_data(bot_token, user_id=42, auth_date=None):
         "user": json.dumps({"id": user_id, "first_name": "Test"}),
     }
     data_check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
-    secret = hmac.new(bot_token.encode(), b"WebAppData", hashlib.sha256).digest()
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret, data_check.encode(), hashlib.sha256).hexdigest()
     return urlencode(fields)
 
 
 class TelegramAuthenticationTests(unittest.TestCase):
+    def test_accepts_independent_tgram_hmac_fixture_with_signature(self):
+        data = urlencode({
+            "auth_date": "1700000000",
+            "signature": "example-signature",
+            "user": '{"id":42}',
+            "hash": "d4c5ec24e4f47e8fee61c2966b1223945ac08bb509c68b145499f872e01c248d",
+        })
+        self.assertEqual(profile.verify_telegram_init_data(data, "123456:example-test-token", now=1_700_000_010), "42")
+        with self.assertRaisesRegex(profile.ApiError, "telegram_login_invalid"):
+            profile.verify_telegram_init_data(data.replace("example-signature", "changed-signature"), "123456:example-test-token", now=1_700_000_010)
+
     def test_accepts_valid_signed_fresh_telegram_data(self):
         token = "test-bot-token"
         auth_date = 1_700_000_000
