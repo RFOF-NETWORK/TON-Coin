@@ -12,6 +12,13 @@ vi.mock('@mlc-ai/web-llm', () => ({
 }));
 
 describe('local AI', () => {
+  it('sets defensive limits for device security, Nmap, and encryption advice', () => {
+    const [system] = buildMessages([], 'How do I protect my device?');
+    expect(system.content).toContain('never claim this app can detect Pegasus');
+    expect(system.content).toContain('Nmap is not executed here');
+    expect(system.content).toContain('AES authenticated-encryption key and nonce hygiene');
+  });
+
   it('limits conversation context and preserves the user message', () => {
     const history: ChatMessage[] = Array.from({ length: 10 }, (_, index) => ({
       role: index % 2 ? 'assistant' : 'user',

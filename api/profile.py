@@ -11,6 +11,9 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, quote
 from urllib.request import Request, urlopen
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 
 MAX_BODY_BYTES = 24_576
 MAX_PROFILE_BYTES = 16_000
@@ -104,6 +107,59 @@ def validate_profile(profile):
     return profile
 
 
+def encryption_key():
+    encoded = os.environ.get("PROFILE_ENCRYPTION_KEY_B64", "")
+    try:
+        key = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        key = b""
+    if len(key) != 32:
+        raise ApiError(503, "profile_encryption_not_configured")
+    return key
+
+
+def encrypt_profile(user_id, profile, updated_at):
+    key = encryption_key()
+    plaintext = json.dumps(
+        {"updatedAt": updated_at, "profile": validate_profile(profile)},
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    nonce = os.urandom(12)
+    aad = f"TON-Coin-profile-v1:{user_id}".encode("utf-8")
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, aad)
+    return {
+        "schemaVersion": 1,
+        "encrypted": "AES-256-GCM",
+        "userId": user_id,
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+        "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
+    }
+
+
+def decrypt_profile(user_id, envelope):
+    if (
+        not isinstance(envelope, dict)
+        or envelope.get("schemaVersion") != 1
+        or envelope.get("encrypted") != "AES-256-GCM"
+        or envelope.get("userId") != user_id
+    ):
+        raise ApiError(502, "global_profile_data_invalid")
+    try:
+        nonce = base64.b64decode(envelope["nonce"], validate=True)
+        ciphertext = base64.b64decode(envelope["ciphertext"], validate=True)
+        if len(nonce) != 12:
+            raise ValueError
+        aad = f"TON-Coin-profile-v1:{user_id}".encode("utf-8")
+        payload = json.loads(AESGCM(encryption_key()).decrypt(nonce, ciphertext, aad))
+        if not isinstance(payload, dict) or not isinstance(payload.get("profile"), dict):
+            raise ValueError
+        return validate_profile(payload["profile"]), payload.get("updatedAt")
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError, InvalidTag):
+        raise ApiError(502, "global_profile_data_invalid") from None
+
+
 def github_request(method, path, body=None):
     token = os.environ.get("PROFILE_GITHUB_TOKEN", "").strip()
     repo = os.environ.get("PROFILE_GITHUB_REPO", "").strip()
@@ -168,11 +224,10 @@ def load_profile(user_id):
         stored = json.loads(base64.b64decode(raw_content, validate=True).decode("utf-8"))
     except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
         raise ApiError(502, "global_profile_data_invalid") from None
-    if not isinstance(stored, dict) or stored.get("userId") != user_id or not isinstance(stored.get("profile"), dict):
-        raise ApiError(502, "global_profile_data_invalid")
+    stored_profile, updated_at = decrypt_profile(user_id, stored)
     return {
-        "profile": validate_profile(stored["profile"]),
-        "updatedAt": stored.get("updatedAt"),
+        "profile": stored_profile,
+        "updatedAt": updated_at,
         "storage": "github",
         "repository": repository,
         "path": path,
@@ -184,15 +239,10 @@ def save_profile(user_id, profile):
     path = profile_path(user_id)
     status, current = github_request("GET", path)
     timestamp = datetime.now(timezone.utc).isoformat()
-    stored = {
-        "schemaVersion": 1,
-        "userId": user_id,
-        "updatedAt": timestamp,
-        "profile": profile,
-    }
+    stored = encrypt_profile(user_id, profile, timestamp)
     content = json.dumps(stored, ensure_ascii=False, indent=2).encode("utf-8")
     request_body = {
-        "message": f"Update TON-Coin profile for Telegram user {user_id}",
+        "message": "Update encrypted TON-Coin profile",
         "content": base64.b64encode(content).decode("ascii"),
         "branch": os.environ.get("PROFILE_GITHUB_BRANCH", "main"),
     }

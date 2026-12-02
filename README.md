@@ -42,7 +42,9 @@ only fresh, HMAC-verified Telegram Mini App `initData`; profile reads and writes
 go directly to GitHub's Contents API from the server. Browser storage is not
 used as a fallback, and the UI reports success only after the remote operation
 completes. Saving uses the current file SHA, so simultaneous updates conflict
-instead of silently overwriting one another.
+instead of silently overwriting one another. Profile JSON is encrypted on the
+server with AES-256-GCM before it reaches GitHub; the encryption key is never
+sent to the browser or stored in the repository.
 
 To deploy the API, create a Vercel project from this repository and configure
 these **server-side** environment variables there. Also set `VITE_APP_URL` to
@@ -54,8 +56,15 @@ build can complete:
   access only to the private profile repository.
 - `PROFILE_GITHUB_REPO`: repository in `owner/name` form.
 - `PROFILE_GITHUB_BRANCH`: target branch (defaults to `main`).
+- `PROFILE_ENCRYPTION_KEY_B64`: base64 encoding of a randomly generated
+  32-byte AES key; store it only as a Vercel server-side secret.
 - `PROFILE_ALLOWED_ORIGINS`: comma-separated allowed web origins; include
   `https://rfof-network.github.io`.
+
+Generate the encryption key on a trusted machine with
+`python -c 'import os,base64; print(base64.b64encode(os.urandom(32)).decode())'`.
+Keep a protected recovery backup; losing the key makes existing profile JSON
+unreadable.
 
 Then set the GitHub repository Actions variable `PROFILE_API_URL` to the
 deployed HTTPS URL ending in `/api/profile`; the Pages build injects it as
@@ -68,6 +77,19 @@ an OAuth provider.
 The endpoint source is deployable but requires those operator-managed secrets
 and a Vercel deployment before global profile sync can be used. Until then, the
 profile panel remains unavailable rather than persisting data only locally.
+
+The local assistant also provides `/security`, `/security aes` and
+`/security nmap`. These are defensive guidance, not device scans: the app does
+not invoke Nmap or claim to detect malware, MITM interception, backdoors or
+Pegasus-class spyware. The Nmap example is restricted to loopback
+(`127.0.0.1`) and must be run manually on the device you own. A compromised
+device can capture data before encryption or after decryption.
+
+`integrations/php/ProfileApiClient.php` calls the same JSON API from PHP. It
+requires HTTPS with certificate checks enabled and forwards the user's Telegram
+`initData`; it contains no bot token or GitHub credential. Frontend, Python and
+PHP therefore share one request/response contract without exposing server
+secrets.
 
 ## Intended ecosystem architecture
 

@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import time
+import base64
 from urllib.error import HTTPError
 import unittest
 from unittest.mock import patch
@@ -87,6 +88,7 @@ class ProfileApiTests(unittest.TestCase):
                 "PROFILE_GITHUB_TOKEN": "test-github-token",
                 "PROFILE_GITHUB_REPO": "owner/private-profiles",
                 "PROFILE_GITHUB_BRANCH": "main",
+                "PROFILE_ENCRYPTION_KEY_B64": base64.b64encode(b"k" * 32).decode(),
             },
             clear=False,
         )
@@ -113,6 +115,23 @@ class ProfileApiTests(unittest.TestCase):
         self.assertEqual(result["profile"], {})
         self.assertEqual(result["path"], "profiles/42.json")
         request.assert_called_once_with("GET", "profiles/42.json")
+
+    def test_encrypts_remote_json_with_authenticated_user_binding(self):
+        profile_data = {"preferences": {"network": "testnet"}}
+        encrypted = profile.encrypt_profile("42", profile_data, "2026-01-01T00:00:00Z")
+        second = profile.encrypt_profile("42", profile_data, "2026-01-01T00:00:00Z")
+        self.assertNotIn("testnet", json.dumps(encrypted))
+        self.assertNotEqual(encrypted["nonce"], second["nonce"])
+        recovered, updated_at = profile.decrypt_profile("42", encrypted)
+        self.assertEqual(recovered, profile_data)
+        self.assertEqual(updated_at, "2026-01-01T00:00:00Z")
+        with self.assertRaisesRegex(profile.ApiError, "global_profile_data_invalid"):
+            profile.decrypt_profile("43", encrypted)
+
+    def test_fails_closed_when_aes_key_is_missing_or_invalid(self):
+        with patch.dict(os.environ, {"PROFILE_ENCRYPTION_KEY_B64": "not-a-key"}):
+            with self.assertRaisesRegex(profile.ApiError, "profile_encryption_not_configured"):
+                profile.encrypt_profile("42", {}, "now")
 
     def test_persists_only_after_authenticated_github_write(self):
         with patch("api.profile.github_request", side_effect=[(404, None), (201, {})]) as request:
