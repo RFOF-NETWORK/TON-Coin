@@ -13,6 +13,8 @@ form { gap: 1rem; }
 input, select, textarea, button { font: inherit; padding: .7rem; border: 1px solid #aebdca; border-radius: 6px; }
 button { background: #087ac4; color: white; cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
+.button-row { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; }
 .address { font-family: monospace; }
 pre { overflow-x: auto; padding: 1rem; border-radius: 6px; background: #172534; color: white; }
 a { color: #087ac4; }

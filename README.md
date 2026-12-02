@@ -33,6 +33,42 @@ embedding only: wallet, GitHub and AI chat sessions are not shared. The
 assistant can read public GitHub repository/file context when requested, but
 cannot modify repositories.
 
+## Global profile API (InterBOxSpiderWeb)
+
+`api/profile.py` is a Python/Vercel serverless API for the **Global profile and
+Settings** panel. It stores one JSON file per Telegram user in a configured
+private GitHub repository (`profiles/<telegram-user-id>.json`). The API accepts
+only fresh, HMAC-verified Telegram Mini App `initData`; profile reads and writes
+go directly to GitHub's Contents API from the server. Browser storage is not
+used as a fallback, and the UI reports success only after the remote operation
+completes. Saving uses the current file SHA, so simultaneous updates conflict
+instead of silently overwriting one another.
+
+To deploy the API, create a Vercel project from this repository and configure
+these **server-side** environment variables there. Also set `VITE_APP_URL` to
+that Vercel deployment's public HTTPS URL so the existing TON Connect manifest
+build can complete:
+
+- `TELEGRAM_BOT_TOKEN`: the bot token used to validate Telegram Mini App data.
+- `PROFILE_GITHUB_TOKEN`: a fine-grained GitHub token with Contents read/write
+  access only to the private profile repository.
+- `PROFILE_GITHUB_REPO`: repository in `owner/name` form.
+- `PROFILE_GITHUB_BRANCH`: target branch (defaults to `main`).
+- `PROFILE_ALLOWED_ORIGINS`: comma-separated allowed web origins; include
+  `https://rfof-network.github.io`.
+
+Then set the GitHub repository Actions variable `PROFILE_API_URL` to the
+deployed HTTPS URL ending in `/api/profile`; the Pages build injects it as
+`VITE_PROFILE_API_URL`. Secrets must never be placed in frontend variables,
+committed files, profile JSON, or chat messages. The profile endpoint rejects
+fields whose names indicate passwords, tokens, private keys, or recovery
+phrases and limits the JSON payload to 16 KB. It is not a general database or
+an OAuth provider.
+
+The endpoint source is deployable but requires those operator-managed secrets
+and a Vercel deployment before global profile sync can be used. Until then, the
+profile panel remains unavailable rather than persisting data only locally.
+
 ## Intended ecosystem architecture
 
 ```text

@@ -29,6 +29,7 @@ jobs:
       - run: npm run build
         env:
           VITE_APP_URL: https://rfof-network.github.io/TON-Coin
+          VITE_PROFILE_API_URL: ${{ vars.PROFILE_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
