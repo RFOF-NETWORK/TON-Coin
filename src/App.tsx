@@ -4,6 +4,7 @@ import { prepareTransfer, type Network } from './transfer';
 import { CellCalculator } from './CellCalculator';
 import { Launchpad } from './Launchpad';
 import { MarketCharts } from './MarketCharts';
+import { MessageCells } from './MessageCells';
 
 const Swap = lazy(() => import('./Swap').then(({ Swap }) => ({ default: Swap })));
 const LocalAI = lazy(() => import('./LocalAI').then(({ LocalAI }) => ({ default: LocalAI })));
@@ -17,6 +18,7 @@ export function App() {
   const [network, setNetwork] = useState<Network>('testnet');
   const [recipient, setRecipient] = useState('');
   const [amount, setAmount] = useState('');
+  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [disconnecting, setDisconnecting] = useState(false);
@@ -45,7 +47,7 @@ export function App() {
       if (wallet.account.chain !== (network === 'mainnet' ? '-239' : '-3')) {
         throw new Error('Selected network does not match your connected wallet');
       }
-      const message = prepareTransfer(recipient, amount, network);
+      const message = prepareTransfer(recipient, amount, network, comment);
       setBusy(true);
       await tonConnectUI.sendTransaction({
         validUntil: Math.floor(Date.now() / 1000) + 300,
@@ -97,7 +99,7 @@ export function App() {
       <section>
         <h2>Send TON</h2>
         <p>Review the recipient and amount carefully. Your wallet must approve the request.</p>
-        <form onSubmit={send}>
+        <form id="send-ton" onSubmit={send}>
           <label>Network
             <select value={network} onChange={(event) => setNetwork(event.target.value as Network)} disabled={busy}>
               <option value="testnet">Testnet</option>
@@ -105,11 +107,15 @@ export function App() {
             </select>
           </label>
           <label>Recipient address
-            <input value={recipient} onChange={(event) => setRecipient(event.target.value)} required disabled={busy} autoComplete="off" />
+            <input id="send-recipient" value={recipient} onChange={(event) => setRecipient(event.target.value)} required disabled={busy} autoComplete="off" />
           </label>
           <label>Amount in TON
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={busy} inputMode="decimal" placeholder="0.1" />
+            <input id="send-amount" value={amount} onChange={(event) => setAmount(event.target.value)} required disabled={busy} inputMode="decimal" placeholder="0.1" />
           </label>
+          <label>Optional transaction comment
+            <input value={comment} onChange={(event) => setComment(event.target.value)} disabled={busy} maxLength={1000} />
+          </label>
+          {comment && <MessageCells text={comment} />}
           <button type="submit" disabled={!wallet || busy || disconnecting}>{busy ? 'Waiting for wallet…' : 'Review in wallet'}</button>
         </form>
         <p role="status" aria-live="polite">{status}</p>
@@ -118,7 +124,12 @@ export function App() {
       <Launchpad key={`${wallet?.account.address ?? 'disconnected'}:${wallet?.account.chain ?? ''}`} />
       <MarketCharts />
       <CellCalculator />
-      <Suspense fallback={<section><p>Loading AI interface...</p></section>}><LocalAI key={wallet?.account.address ?? 'disconnected'} walletAddress={address} /></Suspense>
+      <Suspense fallback={<section><p>Loading AI interface...</p></section>}><LocalAI key={wallet?.account.address ?? 'disconnected'} walletAddress={address} onPrepareTransfer={(to, value) => {
+        setRecipient(to);
+        setAmount(value);
+        document.getElementById('send-ton')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setStatus('Transfer details prefilled from chat. Review the recipient, amount and comment, then submit and confirm in your wallet.');
+      }} /></Suspense>
       <section>
         <h2>Project status</h2>
         <p>The Jetton contracts are an unaudited starter. Launchpad deployment and minting are testnet-only. Staking, mining, and autonomous agent transactions are not implemented.</p>

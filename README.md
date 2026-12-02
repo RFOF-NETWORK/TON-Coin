@@ -29,8 +29,9 @@ GitHub Pages builds and deploys this app from the `main` branch to
 
 The [TGRAM Mini App](https://rfof-network.github.io/TGRAM/app/index.html)
 embeds TON-Coin under **Launchpad → TON-Coin dApp**. This is navigation and
-embedding only: wallet, GitHub and AI chat sessions are not shared, and the
-local assistant cannot read or modify repositories.
+embedding only: wallet, GitHub and AI chat sessions are not shared. The
+assistant can read public GitHub repository/file context when requested, but
+cannot modify repositories.
 
 ## Intended ecosystem architecture
 
@@ -75,14 +76,15 @@ NEC minting, TON conversion or an actual payment. The NEC example uses a
 placeholder data provider, not a working price feed.
 The local AI chat connects to the same calculator: each draft and chat message
 has an optional local payload and MTS preview. These measurements are not model
-token counts, are not sent to TGRAM, and do not write messages to TON Cells.
+token counts, are not sent to TGRAM in local mode, and do not write messages to TON Cells.
 The chat can also be explicitly switched to TGRAM Copilot mode. In that mode
 the current prompt or supported slash command is sent over HTTPS to TGRAM's
 existing `/api/copilot` endpoint; the local model is not used. TGRAM validates
 Telegram Mini App `initData` for personal commands. If TON-Coin cannot access
 that signed data, personal and admin commands remain unavailable. `/help` shows
-the endpoint's known command set; TGRAM-specific `/repo` support stays in the
-TGRAM app. AI replies through this endpoint may use TGRAM credits. The endpoint
+the endpoint's known command set. Public `/repo` and `/file` context and
+browser-local `/cmd` custom prompts are also available. TGRAM's account-bound
+commands are still subject to its Telegram identity verification. AI replies through this endpoint may use TGRAM credits. The endpoint
 can return the subject account's latest on-chain transaction links, but does
 not prove that a particular chat reply caused or was paid by that transaction.
 Links are restricted to HTTPS Telegram or TON explorer hosts. Explicitly
@@ -191,15 +193,31 @@ developer address is public and informational; the app does not authenticate
 an owner or restrict access to an owner wallet. Never share recovery phrases
 or private keys.
 
-## Local AI
+## AI chat and commands
 
-The optional in-browser TON-Coin assistant is inspired by the TGRAM Copilot
-interface but does not use TGRAM's API, credits, sessions, or hosted inference.
-Select **Load local model** to download the third-party Qwen2.5-0.5B model and
-its runtime from WebLLM's external hosts. This can require a large download,
-significant device memory, and a WebGPU-compatible browser and GPU; some mobile
-devices will not work. The model runs locally after loading and prompts are not
-sent to an AI service. The model is not trained or owned by TON-Coin.
+In local mode, select **Load local model** to download the third-party
+Qwen2.5-0.5B model and its runtime from WebLLM's external hosts. This can require
+a large download, significant device memory, and a WebGPU-compatible browser
+and GPU; some mobile devices will not work. The model runs locally after
+loading and prompts are not sent to an AI service. The model is not trained or
+owned by TON-Coin.
+
+The chat can be switched to **Use TGRAM Copilot and bot commands**. In that
+mode, prompts and supported TGRAM commands are sent over HTTPS to TGRAM's
+existing `/api/copilot` endpoint; requests may consume TGRAM credits. TGRAM
+validates Telegram Mini App `initData` for personal commands. If TON-Coin cannot
+access that signed data, personal and admin commands remain unavailable. This
+does not share sessions, login credentials, or wallet authorization with TGRAM.
+The endpoint's available command set is shown by `/help`. `/repo` and `/file`
+read public GitHub context; `/cmd` stores custom prompt commands in this
+browser's local storage. Neither command changes a repository.
+
+`/send TON <address> <amount>` only prefills the TON transfer form. Review the
+details and submit manually; TonConnect still requires explicit wallet
+approval. An optional transfer comment is included in the wallet request and
+shown in the local cell preview. Chat commands do not initiate transactions.
+`/balance` displays the connected address but does not query live balances;
+`/mining`, transaction history and chat-based swaps are not implemented.
 
 Chat history is held in page memory only and is lost on reload or closing the
 page; model files may be cached by the browser. Users can opt in to share their

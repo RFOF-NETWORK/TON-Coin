@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Address } from '@ton/core';
+import { Address, Cell } from '@ton/core';
 import { prepareTransfer } from './transfer';
 
 const raw = '0:0000000000000000000000000000000000000000000000000000000000000001';
@@ -12,6 +12,15 @@ describe('prepareTransfer', () => {
       address: recipient,
       amount: '1000000001',
     });
+  });
+  it('encodes an optional TON comment as a standard serialized comment body', () => {
+    const result = prepareTransfer(raw, '0.1', 'testnet', 'Cell job 42');
+    const body = Cell.fromBoc(Buffer.from(result.payload!, 'base64'))[0].beginParse();
+    expect(body.loadUint(32)).toBe(0);
+    expect(body.loadStringTail()).toBe('Cell job 42');
+  });
+  it('rejects comments above the supported input bound', () => {
+    expect(() => prepareTransfer(raw, '0.1', 'testnet', 'x'.repeat(1001))).toThrow('at most 1000');
   });
   it('marks testnet addresses and defaults raw addresses to bounceable', () => {
     const result = prepareTransfer(raw, '0.1', 'testnet');

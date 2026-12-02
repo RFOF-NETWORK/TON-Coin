@@ -150,7 +150,7 @@ export function Launchpad() {
     }
   }
 
-  return <section>
+  return <section id="launchpad">
     <h2>Jetton launchpad</h2>
     <p>Prepare metadata locally and optionally deploy the unaudited starter on testnet. Deployment and minting require separate wallet approvals. No pool or registration is created.</p>
     <h3>Building on TON</h3>

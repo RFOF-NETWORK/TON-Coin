@@ -7,6 +7,11 @@ export type TgramReply = {
   transactionLinks: { label: string; url: string }[];
 };
 
+export const TGRAM_BOT_COMMANDS = [
+  'price', 'kosten', 'buy', 'credits', 'meinedaten', 'speichern', 'laden',
+  'loeschen', 'admin', 'settings', 'stars', 'axf',
+];
+
 type TgramResponse = {
   ok?: boolean;
   answer?: unknown;
@@ -50,9 +55,10 @@ function safeLinks(value: unknown): TgramReply['links'] {
 
 export function helpText(): string {
   return [
-    'TGRAM-Befehle: /price, /kosten <Text>, /buy, /credits, /meinedaten, /speichern <Name> <Text>, /laden <Name>, /loeschen ja, /admin, /settings, /stars [Anzahl], /axf [Anzahl].',
+    `TGRAM-Befehle: ${TGRAM_BOT_COMMANDS.map((name) => `/${name}`).join(', ')}.`,
+    'TON-Coin Chat: /balance, /send TON <Adresse> <Betrag>, /receive, /swap, /verlauf, /mining, /launch, /repo owner/name, /file <Pfad> [Frage], /cmd list|add|remove, /ask <Frage>, /clear, /app.',
     'Persönliche und Admin-Befehle benötigen eine von Telegram verifizierte Mini-App-Sitzung. /loeschen ja löscht TGRAM-Nutzerdaten.',
-    'TGRAM bietet außerdem /repo und weitere Befehle in seiner eigenen Chat-Oberfläche; diese Schnittstelle führt sie nicht aus.',
+    'Nicht implementierte Ansichten werden als nicht verfügbar angezeigt. Transaktionen werden niemals allein durch einen Chat-Befehl gesendet.',
   ].join('\n');
 }
 
