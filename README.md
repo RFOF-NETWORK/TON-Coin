@@ -46,7 +46,8 @@ proof that all asynchronous swap transactions succeeded.
 
 Mobile wallets must be able to fetch the manifest and icon themselves.
 `localhost` on a phone does not point to your development machine; use a
-public HTTPS origin for mobile testing and set `VITE_APP_URL` accordingly.
+public HTTPS app URL for mobile testing and set `VITE_APP_URL` accordingly,
+including the app's path if it is hosted in a subdirectory.
 
 The developer address `UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6`
 is displayed for reference only. It does not prove ownership, authorize a

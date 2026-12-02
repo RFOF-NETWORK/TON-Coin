@@ -4,9 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TON-Coin</title>
+    <style>
+      .startup { max-width: 760px; margin: 2rem auto; padding: 0 1rem; font-family: system-ui, sans-serif; color: #172534; }
+      .startup-card { background: #f3f7fa; border: 1px solid #dce5eb; border-radius: 12px; padding: 1.5rem; margin: 1rem 0; }
+      .startup p { line-height: 1.5; }
+      .startup a { color: #087ac4; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="startup">
+        <header><p>TON blockchain</p><h1>TON-Coin</h1></header>
+        <section class="startup-card">
+          <h2>Wallet and TON transfers</h2>
+          <p>Connect a TON wallet to prepare a transfer. Your wallet must approve each request.</p>
+          <p id="startup-status" role="status">Loading the app... If it does not appear, reload this page and check your connection.</p>
+          <noscript><p>JavaScript is required to connect a wallet and send TON.</p></noscript>
+          <p><a href="https://rfof-network.github.io/TON-Coin/" target="_blank" rel="noopener noreferrer">Open TON-Coin directly</a></p>
+        </section>
+        <section class="startup-card">
+          <h2>Project status</h2>
+          <p>The Jetton contracts are an unaudited starter and are not integrated into this app. Staking, mining, and autonomous agent transactions are not implemented.</p>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
